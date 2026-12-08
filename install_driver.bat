@@ -1,0 +1,6 @@
+@echo off
+echo Installing signed VB-Audio Virtual Cable driver for SONIQ Whole-System Booster...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~dp0backend\workspace\installers\vbcable\VBCABLE_Setup_x64.exe' -Verb RunAs -Wait"
+echo Done! Returning to SONIQ Studio...
+start "" http://127.0.0.1:8765
+pause

@@ -1,0 +1,15 @@
+# Python / Virtualenv
+backend/.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+backend/workspace/
+
+# Node / Bun / Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+
+# Logs / OS
+*.log
+.DS_Store
+Thumbs.db
