@@ -119,7 +119,7 @@ def start_system_wide_boost(config: EnhancementConfig) -> LiveEngineStatus:
         input_device_index=cap_idx,
         output_device_index=spk_idx,
         sample_rate=config.sample_rate,
-        block_size=512,
+        block_size=1024,
         ring_buffer_blocks=16,
         config=config,
     )

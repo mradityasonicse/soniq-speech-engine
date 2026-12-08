@@ -63,16 +63,16 @@ class EnhancementConfig(BaseModel):
 
     mode: RoutingMode = "auto"
     alpha_blend: float = Field(default=0.80, ge=0.10, le=1.00)
-    volume_boost_db: float = Field(default=12.0, ge=0.0, le=30.0)
-    maximizer_intensity: float = Field(default=0.65, ge=0.0, le=1.0)
-    bass_punch_db: float = Field(default=3.0, ge=0.0, le=12.0)
-    clarity_boost_db: float = Field(default=3.0, ge=0.0, le=12.0)
+    volume_boost_db: float = Field(default=9.0, ge=0.0, le=24.0)
+    maximizer_intensity: float = Field(default=0.55, ge=0.0, le=1.0)
+    bass_punch_db: float = Field(default=2.5, ge=0.0, le=9.0)
+    clarity_boost_db: float = Field(default=2.0, ge=0.0, le=8.0)
     target_lufs: float = Field(default=-16.0, ge=-24.0, le=-6.0)
-    true_peak_limit_dbtp: float = Field(default=-1.0, ge=-6.0, le=-0.1)
+    true_peak_limit_dbtp: float = Field(default=-1.5, ge=-6.0, le=-0.1)
     normalize_loudness: bool = True
-    eq_preset: EQPresetName = "broadcast_voice"
+    eq_preset: EQPresetName = "flat"
     eq_bands: list[EQBandConfig] = Field(default_factory=list)
-    multiband_comp_enabled: bool = True
+    multiband_comp_enabled: bool = False
     spatial_mode: SpatialMode = "stereo"
     sample_rate: int = Field(default=48000, ge=16000, le=96000)
 

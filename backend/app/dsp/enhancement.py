@@ -390,68 +390,47 @@ def normalize_itu_bs1770(
 
 def apply_volume_boost_and_limiter(
     audio: np.ndarray,
-    boost_db: float = 12.0,
-    ceiling_dbtp: float = -1.0,
-    maximizer_intensity: float = 0.0,
-    bass_punch_db: float = 0.0,
-    clarity_boost_db: float = 0.0,
+    boost_db: float = 9.0,
+    ceiling_dbtp: float = -1.5,
+    maximizer_intensity: float = 0.55,
+    bass_punch_db: float = 2.5,
+    clarity_boost_db: float = 2.0,
     sample_rate: int = 48000,
 ) -> np.ndarray:
-    """Apply psychoacoustic bass/clarity, RMS loudness maximizer (up to +30 dB), and soft-knee brickwall limiter."""
+    """Apply smooth stateful loudness maximizer, clean tone EQ, and musical peak limiter without harsh fuzz."""
     if audio.size == 0:
         return audio.astype(np.float32, copy=False)
     if boost_db <= 0.05 and maximizer_intensity <= 0.01 and bass_punch_db <= 0.05 and clarity_boost_db <= 0.05:
         return audio.astype(np.float32, copy=False)
 
-    work = audio.astype(np.float64, copy=False)
-    nyq = sample_rate * 0.5
+    from app.dsp.smooth_limiter import SmoothMasteringStage
 
-    # 1. Psychoacoustic bass punch (virtual 2nd-harmonic warmth for small laptop speakers) + clarity presence
-    if bass_punch_db > 0.1 and nyq > 400.0:
-        lp_sos = signal.butter(2, [45.0 / nyq, min(140.0 / nyq, 0.4)], btype="bandpass", output="sos")
-        sub = signal.sosfilt(lp_sos, work, axis=0)
-        sub_harm = np.tanh(sub * 3.0) * (10.0 ** ((bass_punch_db - 10.0) / 20.0))
-        work = work + sub * (0.28 * (bass_punch_db / 6.0)) + sub_harm * 0.35
+    was_1d = audio.ndim == 1
+    work = audio[:, None] if was_1d else audio
+    channels = work.shape[1]
+    stage = SmoothMasteringStage(sample_rate=sample_rate, channels=channels)
 
-    if clarity_boost_db > 0.1 and nyq > 6000.0:
-        pres_sos = signal.butter(2, [2400.0 / nyq, min(7500.0 / nyq, 0.85)], btype="bandpass", output="sos")
-        pres = signal.sosfilt(pres_sos, work, axis=0)
-        work = work + pres * (0.25 * (clarity_boost_db / 6.0))
+    # Process in 2048-sample blocks continuously so envelope follows musical phrases smoothly
+    chunk = 2048
+    parts = [
+        stage.process(
+            work[i : i + chunk],
+            boost_db=boost_db,
+            maximizer_intensity=maximizer_intensity,
+            bass_punch_db=bass_punch_db,
+            clarity_boost_db=clarity_boost_db,
+            ceiling_dbtp=ceiling_dbtp,
+        )
+        for i in range(0, work.shape[0], chunk)
+    ]
+    out = np.vstack(parts)
 
-    # 2. Noise-gated RMS Loudness Maximizer (lifts quiet dialogue/music without pumping silence hiss)
-    intensity = float(np.clip(maximizer_intensity, 0.0, 1.0))
-    if intensity > 0.01:
-        win = min(work.shape[0], max(16, int(0.025 * sample_rate)))
-        kernel = np.ones(win, dtype=np.float64) / win
-        mono_sq = np.mean(work ** 2, axis=1) if work.ndim > 1 else work ** 2
-        env = np.sqrt(np.convolve(mono_sq, kernel, mode="same") + 1e-12)
-        env_db = 20.0 * np.log10(env + 1e-9)
-        # Only lift active signal above -52 dBFS noise floor toward -10 dBFS loudness target
-        active = env_db > -52.0
-        gain_db_curve = np.zeros_like(env_db)
-        desired_lift = np.clip((-10.0 - env_db) * (0.55 * intensity), 0.0, 14.0 * intensity)
-        gain_db_curve[active] = desired_lift[active]
-        gain_lin = 10.0 ** (gain_db_curve / 20.0)
-        work = work * (gain_lin[:, None] if work.ndim > 1 else gain_lin)
-
-    # 3. Preamp Gain (0..+30 dB) + Inter-sample safe Soft-Knee Brickwall Limiter
-    gain = 10.0 ** (float(np.clip(boost_db, 0.0, 30.0)) / 20.0)
     limit = 10.0 ** (float(ceiling_dbtp) / 20.0)
-    driven = work * gain
-    threshold = limit * 0.45
-    abs_x = np.abs(driven)
-    over = abs_x > threshold
-    if np.any(over):
-        excess = (abs_x[over] - threshold) / max(limit - threshold, 1e-6)
-        compressed = threshold + (limit - threshold) * np.tanh(excess)
-        driven = driven.copy()
-        driven[over] = np.sign(driven[over]) * compressed
-    out = np.clip(driven, -limit, limit)
-
-    # Enforce 4x oversampled true-peak ceiling cleanly so extreme drive never overshoots ceiling_dbtp
     if out.shape[0] >= 16:
-        upsampled = signal.resample_poly(out, 4, 1, axis=0)
+        upsampled = signal.resample_poly(out.astype(np.float64), 4, 1, axis=0)
         tp = float(np.max(np.abs(upsampled)))
         if tp > limit:
             out = out * (limit / max(tp, 1e-6))
-    return out.astype(np.float32)
+
+    result = out[:, 0] if was_1d else out
+    return result.astype(np.float32)

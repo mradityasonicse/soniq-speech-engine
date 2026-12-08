@@ -66,13 +66,12 @@ class SoniqTrayApp:
             pystray.MenuItem(
                 "Volume Boost (APO)",
                 pystray.Menu(
-                    pystray.MenuItem("100% Standard (+0 dB)", lambda: self.apply_boost(0.0)),
-                    pystray.MenuItem("150% Clear (+3.5 dB)", lambda: self.apply_boost(3.5)),
-                    pystray.MenuItem("200% Loud (+6.0 dB)", lambda: self.apply_boost(6.0)),
-                    pystray.MenuItem("300% Max (+12.0 dB)", lambda: self.apply_boost(12.0)),
-                    pystray.MenuItem("400% Extreme (+18.0 dB)", lambda: self.apply_boost(18.0)),
-                    pystray.MenuItem("500% Super (+24.0 dB)", lambda: self.apply_boost(24.0)),
-                    pystray.MenuItem("ULTRA MAX (+30.0 dB)", lambda: self.apply_boost(30.0)),
+                    pystray.MenuItem("Original (+0 dB)", lambda: self.apply_boost(0.0)),
+                    pystray.MenuItem("Smooth (+6.0 dB)", lambda: self.apply_boost(6.0)),
+                    pystray.MenuItem("Clear (+9.0 dB)", lambda: self.apply_boost(9.0)),
+                    pystray.MenuItem("Rich (+14.0 dB)", lambda: self.apply_boost(14.0)),
+                    pystray.MenuItem("Power (+18.0 dB)", lambda: self.apply_boost(18.0)),
+                    pystray.MenuItem("Max Smooth (+24.0 dB)", lambda: self.apply_boost(24.0)),
                 ),
             ),
             pystray.MenuItem(

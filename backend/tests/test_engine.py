@@ -84,7 +84,7 @@ def test_itu_bs1770_normalization_and_eq() -> None:
         sample_rate=sr,
     )
     boosted_lufs, boosted_tp = measure_loudness_and_peak(boosted, sr)
-    assert boosted_lufs > lufs + 8.0
+    assert boosted_lufs > lufs + 6.5
     assert boosted_tp <= -0.90
 
 
@@ -111,17 +111,30 @@ def test_circular_ring_buffer_and_realtime_processor() -> None:
     assert out_48k.shape == (1536, 2)
     assert np.all(np.isfinite(out_48k))
 
-    # Whole-system playback boost verification (+12 dB must increase RMS significantly)
+    # Whole-system smooth playback boost verification (+12 dB must increase RMS cleanly without boundary clicks)
     boost_proc = RealTimeSpeechProcessor(
         sample_rate=48000,
-        config=EnhancementConfig(mode="bypass", volume_boost_db=12.0, eq_preset="flat"),
+        config=EnhancementConfig(
+            mode="bypass",
+            volume_boost_db=12.0,
+            maximizer_intensity=0.55,
+            bass_punch_db=2.5,
+            clarity_boost_db=2.0,
+            eq_preset="flat",
+        ),
     )
-    quiet_tone = (np.sin(2.0 * np.pi * 440.0 * np.arange(512) / 48000.0) * 0.05).astype(np.float32)
-    quiet_block = np.stack([quiet_tone, quiet_tone], axis=1)
-    boosted_block = boost_proc.process_block(quiet_block, input_sr=48000)
-    in_rms = float(np.sqrt(np.mean(quiet_block ** 2)))
-    out_rms = float(np.sqrt(np.mean(boosted_block ** 2)))
+    t_full = np.arange(8192, dtype=np.float32) / 48000.0
+    tone_full = (np.sin(2.0 * np.pi * 440.0 * t_full) * 0.05).astype(np.float32)
+    stereo_full = np.stack([tone_full, tone_full], axis=1)
+    blocks = [boost_proc.process_block(stereo_full[i : i + 1024], input_sr=48000) for i in range(0, 8192, 1024)]
+    out_b1, out_b2 = blocks[-2], blocks[-1]
+    in_rms = float(np.sqrt(np.mean(stereo_full[-1024:] ** 2)))
+    out_rms = float(np.sqrt(np.mean(out_b2 ** 2)))
     assert out_rms > in_rms * 3.0
+    # Continuity across block boundary: sample jump must remain smooth (no filter-reset step click)
+    boundary_diff = float(np.max(np.abs(out_b2[0] - out_b1[-1])))
+    max_intra_diff = float(np.max(np.abs(np.diff(out_b2, axis=0))))
+    assert boundary_diff <= max_intra_diff * 1.5
 
 
 def test_fastapi_health_devices_and_bit_exact_mp4(tmp_path: Path) -> None:

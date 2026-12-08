@@ -28,12 +28,12 @@ Start-Job -ScriptBlock {
             if ($vol.vbcable_installed) {
                 $cfg = @{
                     mode = "bypass"
-                    volume_boost_db = 18.0
-                    maximizer_intensity = 0.80
-                    bass_punch_db = 5.0
-                    clarity_boost_db = 4.5
-                    multiband_comp_enabled = $true
-                    eq_preset = "broadcast_voice"
+                    volume_boost_db = 9.0
+                    maximizer_intensity = 0.55
+                    bass_punch_db = 2.5
+                    clarity_boost_db = 2.0
+                    multiband_comp_enabled = $false
+                    eq_preset = "flat"
                     spatial_mode = "stereo"
                     sample_rate = 48000
                 } | ConvertTo-Json

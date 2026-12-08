@@ -22,12 +22,12 @@ interface Props {
 }
 
 const BOOST_PRESETS = [
-  { label: 'Standard', db: 0, max: 0, bass: 0, clarity: 0 },
-  { label: 'Clear +6 dB', db: 6.0, max: 0.35, bass: 1.5, clarity: 2.0 },
-  { label: 'Loud +12 dB', db: 12.0, max: 0.65, bass: 3.0, clarity: 3.0 },
-  { label: 'Extreme +18 dB', db: 18.0, max: 0.80, bass: 5.0, clarity: 4.5 },
-  { label: 'Turbo +24 dB', db: 24.0, max: 0.90, bass: 7.0, clarity: 6.0 },
-  { label: 'ULTRA MAX +30 dB', db: 30.0, max: 1.0, bass: 9.0, clarity: 8.0 },
+  { label: 'Original', db: 0, max: 0, bass: 0, clarity: 0 },
+  { label: 'Smooth +6 dB', db: 6.0, max: 0.4, bass: 1.5, clarity: 1.5 },
+  { label: 'Clear +9 dB', db: 9.0, max: 0.55, bass: 2.5, clarity: 2.0 },
+  { label: 'Rich +14 dB', db: 14.0, max: 0.75, bass: 4.0, clarity: 3.0 },
+  { label: 'Power +18 dB', db: 18.0, max: 0.85, bass: 5.5, clarity: 4.0 },
+  { label: 'Max Smooth +24 dB', db: 24.0, max: 1.0, bass: 7.0, clarity: 5.0 },
 ];
 
 export function VolumeBoosterPanel({
@@ -272,7 +272,7 @@ export function VolumeBoosterPanel({
           <input
             type="range"
             min={0}
-            max={30}
+            max={24}
             step={0.5}
             value={config.volume_boost_db}
             onChange={(e) =>
@@ -284,7 +284,7 @@ export function VolumeBoosterPanel({
           <div className="flex flex-wrap gap-2">
             {BOOST_PRESETS.map((p) => {
               const active = Math.abs(config.volume_boost_db - p.db) < 0.3;
-              const isUltra = p.db >= 30;
+              const isUltra = p.db >= 24;
               return (
                 <button
                   key={p.label}
@@ -296,7 +296,8 @@ export function VolumeBoosterPanel({
                       maximizer_intensity: p.max,
                       bass_punch_db: p.bass,
                       clarity_boost_db: p.clarity,
-                      multiband_comp_enabled: p.db >= 12,
+                      multiband_comp_enabled: false,
+                      eq_preset: 'flat',
                     })
                   }
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
@@ -349,7 +350,7 @@ export function VolumeBoosterPanel({
               <input
                 type="range"
                 min={0}
-                max={12}
+                max={9}
                 step={0.5}
                 value={config.bass_punch_db}
                 onChange={(e) =>
@@ -358,7 +359,7 @@ export function VolumeBoosterPanel({
                 className="mt-2 w-full"
               />
               <div className="mt-1 text-[10px] text-slate-500">
-                Psychoacoustic sub-harmonics for fuller laptop speakers
+                Smooth 100 Hz warmth shelf with 35 Hz speaker protection
               </div>
             </div>
 
@@ -372,7 +373,7 @@ export function VolumeBoosterPanel({
               <input
                 type="range"
                 min={0}
-                max={12}
+                max={8}
                 step={0.5}
                 value={config.clarity_boost_db}
                 onChange={(e) =>

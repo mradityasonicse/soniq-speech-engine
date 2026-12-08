@@ -11,13 +11,13 @@ import sounddevice as sd
 from scipy import signal
 
 from app.dsp.biquad_eq import (
-    apply_multiband_compressor,
     apply_parametric_eq,
     apply_spatial_audio,
     build_eq_sos,
     get_eq_preset_bands,
 )
-from app.dsp.enhancement import apply_volume_boost_and_limiter, resample_anti_aliased
+from app.dsp.enhancement import resample_anti_aliased
+from app.dsp.smooth_limiter import SmoothMasteringStage
 from app.models import AudioDeviceInfo, EnhancementConfig, LiveEngineStartRequest, LiveEngineStatus
 
 
@@ -144,6 +144,7 @@ class RealTimeSpeechProcessor:
         self._eq_sig_key: str = ""
         self._phase_s: float = 0.0
         self._agc_gain: float = 1.0
+        self._mastering = SmoothMasteringStage(sample_rate=sample_rate, channels=2)
 
     def update_config(self, config: EnhancementConfig) -> None:
         self.config = config
@@ -207,9 +208,6 @@ class RealTimeSpeechProcessor:
                     self._eq_sig_key = sig_key
                 work, self._eq_zi = apply_parametric_eq(work, self.sample_rate, bands, zi=self._eq_zi)
 
-        if self.config.multiband_comp_enabled:
-            work = apply_multiband_compressor(work, self.sample_rate)
-
         if self.config.spatial_mode != "stereo":
             work = apply_spatial_audio(work, self.sample_rate, self.config.spatial_mode, phase_offset_s=self._phase_s)
 
@@ -222,20 +220,20 @@ class RealTimeSpeechProcessor:
                 self._agc_gain = 0.92 * self._agc_gain + 0.08 * desired
                 work = work * self._agc_gain
 
+        # Stateful zero-click RMS leveler, smooth warmth/clarity, and musical peak limiter
         if (
             self.config.volume_boost_db > 0.05
             or self.config.maximizer_intensity > 0.01
             or self.config.bass_punch_db > 0.05
             or self.config.clarity_boost_db > 0.05
         ):
-            work = apply_volume_boost_and_limiter(
+            work = self._mastering.process(
                 work,
                 boost_db=self.config.volume_boost_db,
-                ceiling_dbtp=self.config.true_peak_limit_dbtp,
                 maximizer_intensity=self.config.maximizer_intensity,
                 bass_punch_db=self.config.bass_punch_db,
                 clarity_boost_db=self.config.clarity_boost_db,
-                sample_rate=self.sample_rate,
+                ceiling_dbtp=min(self.config.true_peak_limit_dbtp, -1.5),
             )
 
         limit = 10.0 ** (self.config.true_peak_limit_dbtp / 20.0)
@@ -298,8 +296,8 @@ class LiveDeviceEngine:
         out_ring = CircularRingBuffer(capacity_frames=capacity, channels=2)
         processor = RealTimeSpeechProcessor(sample_rate=out_sr, config=req.config)
 
-        # Pre-seed 4 blocks of silence in output ring buffer to prevent initial callback underruns
-        out_ring.write(np.zeros((block * 4, 2), dtype=np.float32))
+        # Pre-seed 6 blocks of silence in output ring buffer to prevent initial callback underruns
+        out_ring.write(np.zeros((block * 6, 2), dtype=np.float32))
 
         self._stop_event.clear()
         self._in_ring = in_ring
