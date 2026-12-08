@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 mkdirSync('./dist/assets', { recursive: true });
@@ -25,4 +25,7 @@ if (!jsRes.success) {
 }
 
 copyFileSync('./index.html', './dist/index.html');
+if (existsSync('./public/favicon.svg')) {
+  copyFileSync('./public/favicon.svg', './dist/favicon.svg');
+}
 console.log('Frontend built cleanly into ./dist');

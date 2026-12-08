@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import json
 import shutil
 import uuid
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.benchmarks.suite import run_benchmark_suite
@@ -48,10 +49,22 @@ OUTPUT_DIR = WORK_DIR / "outputs"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+live_engine = LiveDeviceEngine()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    yield
+    if live_engine.status().running:
+        live_engine.stop()
+        restore_default_output_speaker()
+
+
 app = FastAPI(
     title="SONIQ AI Speech Enhancement Engine",
     version="1.0.0",
     description="Local open-source AI speech enhancement, device WASAPI ring-buffer DSP, bit-exact video stream-copy, and ITU-R BS.1770-4 loudness normalization.",
+    lifespan=_lifespan,
 )
 
 app.add_middleware(
@@ -61,8 +74,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-live_engine = LiveDeviceEngine()
 
 
 @app.get("/api/v1/health")
@@ -170,7 +181,20 @@ def _save_upload(upload: UploadFile) -> Path:
     dst = UPLOAD_DIR / f"{uuid.uuid4().hex[:10]}{suffix}"
     with dst.open("wb") as f:
         shutil.copyfileobj(upload.file, f)
+    if dst.stat().st_size == 0:
+        dst.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     return dst
+
+
+def _prune_old_outputs(max_keep: int = 20) -> None:
+    files = sorted(
+        (p for p in OUTPUT_DIR.iterdir() if p.is_file()),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for old in files[max_keep:]:
+        old.unlink(missing_ok=True)
 
 
 @app.post("/api/v1/audit", response_model=AcousticAuditResult)
@@ -193,7 +217,9 @@ def enhance_uploaded_media(
     try:
         raw_cfg = json.loads(config_json) if config_json.strip() else {}
         config = EnhancementConfig(**raw_cfg)
-        return process_media_file(tmp_path, OUTPUT_DIR, config)
+        res = process_media_file(tmp_path, OUTPUT_DIR, config)
+        _prune_old_outputs()
+        return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Enhancement failed: {exc}") from exc
     finally:
@@ -215,6 +241,24 @@ def execute_benchmarks() -> BenchmarkRunResponse:
 
 
 FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
+ICO_PATH = BASE_DIR.parent / "soniq.ico"
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def serve_favicon_ico() -> Response:
+    if ICO_PATH.exists():
+        return FileResponse(ICO_PATH, media_type="image/x-icon")
+    return Response(status_code=204)
+
+
+@app.get("/favicon.svg", include_in_schema=False)
+def serve_favicon_svg() -> Response:
+    svg = FRONTEND_DIST / "favicon.svg"
+    if svg.exists():
+        return FileResponse(svg, media_type="image/svg+xml")
+    return Response(status_code=204)
+
+
 if FRONTEND_DIST.exists():
     assets_dir = FRONTEND_DIST / "assets"
     if assets_dir.exists():

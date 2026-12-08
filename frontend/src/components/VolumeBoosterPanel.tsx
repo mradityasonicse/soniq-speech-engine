@@ -182,6 +182,7 @@ export function VolumeBoosterPanel({
     setPlayingPreview(false);
     setPreviewFile(file);
     setPreviewUrl(file ? URL.createObjectURL(file) : null);
+    window.setTimeout(() => audioElRef.current?.load(), 0);
   }
 
   async function togglePreviewPlay() {
@@ -271,6 +272,7 @@ export function VolumeBoosterPanel({
         <div className="mt-5 space-y-4">
           <input
             type="range"
+            aria-label="Preamp volume boost in decibels"
             min={0}
             max={24}
             step={0.5}
@@ -283,7 +285,11 @@ export function VolumeBoosterPanel({
 
           <div className="flex flex-wrap gap-2">
             {BOOST_PRESETS.map((p) => {
-              const active = Math.abs(config.volume_boost_db - p.db) < 0.3;
+              const active =
+                Math.abs(config.volume_boost_db - p.db) < 0.2 &&
+                Math.abs(config.maximizer_intensity - p.max) < 0.05 &&
+                Math.abs(config.bass_punch_db - p.bass) < 0.2 &&
+                Math.abs(config.clarity_boost_db - p.clarity) < 0.2;
               const isUltra = p.db >= 24;
               return (
                 <button
@@ -532,6 +538,7 @@ export function VolumeBoosterPanel({
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  aria-label={winState.master_muted ? 'Unmute master output' : 'Mute master output'}
                   onClick={() => void updateMaster(undefined, !winState.master_muted)}
                   className="rounded-lg border border-[#222B38] bg-[#10141A] p-2 text-slate-200 hover:border-slate-600"
                 >
@@ -543,6 +550,7 @@ export function VolumeBoosterPanel({
                 </button>
                 <input
                   type="range"
+                  aria-label="Windows master output volume percentage"
                   min={0}
                   max={100}
                   value={winState.master_volume_pct}

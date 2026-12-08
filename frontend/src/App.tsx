@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Film, Power, Radio, Sliders, Volume2 } from 'lucide-react';
+import { Activity, AlertTriangle, BarChart3, Film, Power, Radio, Sliders, Volume2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { BenchmarkLabPanel } from './components/BenchmarkLabPanel';
@@ -33,12 +33,23 @@ export function App() {
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
   const [liveStatus, setLiveStatus] = useState<LiveEngineStatus | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [headerError, setHeaderError] = useState<string | null>(null);
 
   useEffect(() => {
     void api
       .health()
       .then(() => setBackendOk(true))
       .catch(() => setBackendOk(false));
+
+    const syncLive = () => {
+      void api
+        .liveStatus()
+        .then((st) => {
+          setLiveStatus(st);
+          setBackendOk(true);
+        })
+        .catch(() => {});
+    };
 
     void api
       .liveStatus()
@@ -49,10 +60,14 @@ export function App() {
         }
       })
       .catch(() => {});
+
+    const timer = window.setInterval(syncLive, 1500);
+    return () => window.clearInterval(timer);
   }, []);
 
   async function toggleMasterBoost() {
     setToggling(true);
+    setHeaderError(null);
     try {
       if (liveStatus?.running) {
         const next = await api.stopLive();
@@ -61,8 +76,8 @@ export function App() {
         const next = await api.startSystemBoost({ ...config, mode: 'bypass' });
         setLiveStatus(next);
       }
-    } catch {
-      // Errors are surfaced inside VolumeBoosterPanel
+    } catch (err) {
+      setHeaderError(err instanceof Error ? err.message : String(err));
       setTab('volume');
     } finally {
       setToggling(false);
@@ -155,6 +170,22 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {headerError && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+              {headerError}
+            </span>
+            <button
+              type="button"
+              aria-label="Dismiss error"
+              onClick={() => setHeaderError(null)}
+              className="rounded p-1 text-rose-300 hover:bg-rose-500/20"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         {tab === 'volume' && (
           <VolumeBoosterPanel
             config={config}

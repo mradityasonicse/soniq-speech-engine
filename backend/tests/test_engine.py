@@ -198,3 +198,13 @@ def test_fastapi_health_devices_and_bit_exact_mp4(tmp_path: Path) -> None:
     r_win = client.get("/api/v1/windows/volume")
     assert r_win.status_code == 200
     assert "master_volume_pct" in r_win.json()
+
+    # Favicon & empty upload edge cases
+    r_ico = client.get("/favicon.ico")
+    assert r_ico.status_code == 200
+    r_svg = client.get("/favicon.svg")
+    assert r_svg.status_code == 200
+    r_home = client.get("/")
+    assert r_home.status_code == 200
+    r_empty = client.post("/api/v1/audit", files={"file": ("empty.wav", b"", "audio/wav")})
+    assert r_empty.status_code == 400

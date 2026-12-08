@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import urllib.request
 import webbrowser
-from pathlib import Path
 
 from PIL import Image, ImageDraw
 import pystray
@@ -19,6 +20,22 @@ from app.dsp.windows_volume import (
 from app.models import EQPresetName, EnhancementConfig
 
 STUDIO_URL = "http://127.0.0.1:8765"
+
+
+def _post_api(path: str, payload: dict | None = None) -> None:
+    """Best-effort sync with the running local SONIQ FastAPI server."""
+    data = json.dumps(payload).encode("utf-8") if payload is not None else b""
+    req = urllib.request.Request(
+        f"{STUDIO_URL}{path}",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2):
+            pass
+    except Exception:
+        pass
 
 
 def create_tray_icon_image(size: int = 64) -> Image.Image:
@@ -44,27 +61,42 @@ def create_tray_icon_image(size: int = 64) -> Image.Image:
 
 
 class SoniqTrayApp:
-    """System tray controller managing Windows master volume and Equalizer APO sync."""
+    """System tray controller synced to both the live SONIQ REST engine and Windows master audio."""
 
     def __init__(self) -> None:
-        self.config = EnhancementConfig(volume_boost_db=6.0, eq_preset="broadcast_voice")
+        self.config = EnhancementConfig(
+            mode="bypass",
+            volume_boost_db=9.0,
+            maximizer_intensity=0.55,
+            bass_punch_db=2.5,
+            clarity_boost_db=2.0,
+            eq_preset="flat",
+        )
+
+    def start_boost(self) -> None:
+        _post_api("/api/v1/live/system-boost/start", self.config.model_dump())
+
+    def stop_boost(self) -> None:
+        _post_api("/api/v1/live/stop")
 
     def apply_boost(self, boost_db: float) -> None:
         self.config.volume_boost_db = boost_db
-        if boost_db > 0:
-            set_master_volume(volume_pct=100, muted=False)
+        _post_api("/api/v1/live/config", self.config.model_dump())
         bands = get_eq_preset_bands(self.config.eq_preset)
         sync_equalizer_apo_config(self.config, bands)
 
     def apply_eq(self, preset: EQPresetName) -> None:
         self.config.eq_preset = preset
+        _post_api("/api/v1/live/config", self.config.model_dump())
         bands = get_eq_preset_bands(preset)
         sync_equalizer_apo_config(self.config, bands)
 
     def build_menu(self) -> pystray.Menu:
         return pystray.Menu(
+            pystray.MenuItem("Turn Boost ON", lambda: self.start_boost()),
+            pystray.MenuItem("Turn Boost OFF", lambda: self.stop_boost()),
             pystray.MenuItem(
-                "Volume Boost (APO)",
+                "Volume Boost",
                 pystray.Menu(
                     pystray.MenuItem("Original (+0 dB)", lambda: self.apply_boost(0.0)),
                     pystray.MenuItem("Smooth (+6.0 dB)", lambda: self.apply_boost(6.0)),
@@ -77,10 +109,10 @@ class SoniqTrayApp:
             pystray.MenuItem(
                 "EQ Profile",
                 pystray.Menu(
+                    pystray.MenuItem("Flat Reference", lambda: self.apply_eq("flat")),
                     pystray.MenuItem("Broadcast Voice", lambda: self.apply_eq("broadcast_voice")),
                     pystray.MenuItem("Harman 2018 Over-Ear", lambda: self.apply_eq("harman_over_ear")),
                     pystray.MenuItem("Harman 2018 In-Ear", lambda: self.apply_eq("harman_in_ear")),
-                    pystray.MenuItem("Flat Reference", lambda: self.apply_eq("flat")),
                 ),
             ),
             pystray.MenuItem(
